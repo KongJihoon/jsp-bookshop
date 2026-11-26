@@ -36,3 +36,8 @@ out/
 ### VS Code ###
 .vscode/
 src/main/resources/application.properties
+
+# Local files
+.DS_Store
+/readme-test.md
+/src/test/resources/application-test.properties
