@@ -14,5 +14,8 @@ public class TossProperties {
     private String clientKey;
     private String secretKey;
     private String confirmUrl;
+    private String apiUrl;
+    private int connectTimeoutSeconds;
+    private int readTimeoutSeconds;
 
 }

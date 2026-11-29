@@ -6,10 +6,12 @@ import hello.bookshop.common.exception.member.DuplicateMemberException;
 import hello.bookshop.common.exception.member.MemberLoginFailedException;
 import hello.bookshop.common.exception.member.MemberNotFoundException;
 import hello.bookshop.common.exception.member.NotLoginMemberException;
+import hello.bookshop.common.exception.payment.TossPaymentException;
 import hello.bookshop.common.exception.product.AdminProductNotFoundException;
 import hello.bookshop.common.exception.product.ProductNotFoundException;
 import hello.bookshop.common.exception.product.StockQuantityExceedException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -125,6 +127,34 @@ public class GlobalExceptionHandler {
         return "redirect:/products";
     }
 
+    @ExceptionHandler(TossPaymentException.class)
+    public ModelAndView handleTossPaymentException(TossPaymentException e) {
+
+        log.warn(
+                "PG 요청 오류. HTTP 상태={}, 오류 코드={}",
+                e.getStatusCode(),
+                e.getErrorCode(),
+                e
+        );
+
+        ModelAndView mav =
+                new ModelAndView("common/error/paymentError");
+
+        if ("TOSS_NETWORK_ERROR".equals(e.getErrorCode())) {
+            mav.setStatus(HttpStatus.SERVICE_UNAVAILABLE);
+        } else {
+            mav.setStatus(HttpStatus.BAD_GATEWAY);
+        }
+
+        mav.addObject("errorCode", "PAYMENT_CHECK_REQUIRED");
+        mav.addObject(
+                "errorMessage",
+                "결제 처리 중 문제가 발생해 결과 확인이 필요합니다."
+        );
+
+        return mav;
+
+    }
 
 
 

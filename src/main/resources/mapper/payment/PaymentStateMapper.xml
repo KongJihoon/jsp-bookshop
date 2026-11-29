@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="hello.bookshop.payment.mapper.PaymentStateMapper">
+
+    <update id="markFailed">
+
+        UPDATE payment p
+        JOIN orders o
+        ON o.order_id = p.order_id
+        SET p.payment_status = 'FAILED',
+        p.failed_reason = #{errorMessage},
+        p.last_error_code = #{errorCode},
+        p.last_error_message = #{errorMessage},
+        p.next_retry_at = NULL,
+        p.updated_at = NOW()
+        WHERE p.payment_id = #{paymentId}
+        AND p.payment_status = #{expectedStatus}
+        AND p.payment_status IN ('READY', 'PROCESSING')
+        AND o.order_status = 'READY'
+
+    </update>
+
+    <update id="prepareCancellation">
+
+        UPDATE payment p
+        JOIN orders o
+        ON o.order_id = p.order_id
+        SET p.payment_status = 'CANCEL_PENDING',
+        p.cancel_reason = #{cancelReason},
+        p.last_error_code = 'ORDER_FINALIZATION_FAILED',
+        p.last_error_message = #{cancelReason},
+        p.next_retry_at = NULL,
+        p.updated_at = NOW()
+        WHERE p.payment_id = #{paymentId}
+        AND p.payment_status = 'PROCESSING'
+        AND o.order_status = 'READY'
+
+    </update>
+
+    <update id="completeCancellation">
+
+        UPDATE payment p
+        JOIN orders o
+        ON o.order_id = p.order_id
+        SET p.payment_status = 'CANCELED',
+        p.next_retry_at = NULL,
+        p.last_error_code = NULL,
+        p.last_error_message = NULL,
+        p.updated_at = NOW()
+        WHERE p.payment_id = #{paymentId}
+        AND p.payment_status = 'CANCEL_PENDING'
+        AND o.order_status = 'READY'
+
+    </update>
+
+    <update id="recordError">
+
+        UPDATE payment
+        SET last_error_code = #{errorCode},
+        last_error_message = #{errorMessage},
+        updated_at = NOW()
+        WHERE payment_id = #{paymentId}
+        AND payment_status = #{expectedStatus}
+        AND payment_status IN ('PROCESSING', 'CANCEL_PENDING')
+
+    </update>
+
+</mapper>

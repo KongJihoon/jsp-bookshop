@@ -24,7 +24,8 @@ public class PaymentController {
             @RequestParam String paymentKey,
             @RequestParam String orderId,
             @RequestParam Integer amount,
-            @SessionAttribute(SessionConst.LOGIN_MEMBER)SessionMemberDto loginMember,
+            @SessionAttribute(SessionConst.LOGIN_MEMBER)
+            SessionMemberDto loginMember,
             RedirectAttributes redirectAttributes
     ) {
 
@@ -49,18 +50,30 @@ public class PaymentController {
 
     @GetMapping("/fail")
     public String fail(
-            @RequestParam String orderId,
+            @RequestParam(required = false) String orderId,
             @RequestParam(required = false) String message,
+            @SessionAttribute(SessionConst.LOGIN_MEMBER)
+            SessionMemberDto loginMember,
             RedirectAttributes redirectAttributes
     ) {
 
-        String failedMessage = message != null ? message : "결제가 취소되었습니다.";
+        try {
+            if (orderId != null && !orderId.isBlank()) {
+                Long savedOrderId = paymentService.failPayment(loginMember.getMemberId(), orderId, message);
 
-        paymentService.failPayment(orderId, failedMessage);
+                if (savedOrderId != null) {
+                    return "redirect:/orders/" + savedOrderId + "/complete";
+                }
+            }
 
-        redirectAttributes.addFlashAttribute("errorMessage", failedMessage);
+            redirectAttributes.addFlashAttribute("errorMessage", "결제가 완료되지 않았습니다. 주문 내역을 확인해주세요.");
+            return "redirect:/cart";
+        } catch (CustomException e) {
+            redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
 
-        return "redirect:/cart";
+
+            return "redirect:/cart";
+        }
 
 
     }
