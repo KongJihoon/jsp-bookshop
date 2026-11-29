@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="hello.bookshop.payment.mapper.PaymentRecoveryMapper">
+
+    <select id="findResponses"
+            resultType="hello.bookshop.payment.dto.response.PaymentRecoveryResponse">
+
+        SELECT
+        p.payment_id,
+        o.member_id,
+        p.toss_order_id,
+        p.retry_count
+        FROM payment p
+        JOIN orders o
+        ON o.order_id = p.order_id
+        WHERE p.payment_status IN ('PROCESSING', 'CANCEL_PENDING')
+        AND p.processing_started_at
+        &lt;= DATE_SUB(NOW(6), INTERVAL 2 MINUTE)
+        AND p.retry_count &lt; #{maxRetries}
+        AND (
+        p.next_retry_at IS NULL
+        OR p.next_retry_at &lt;= NOW(6)
+        )
+        ORDER BY p.payment_id ASC
+        LIMIT #{batchSize}
+
+    </select>
+
+    <update id="claimRecovery">
+
+        UPDATE payment
+        SET retry_count = retry_count + 1,
+            next_retry_at = DATE_ADD(
+            NOW(6),
+            INTERVAL 10 MINUTE
+        ),
+        updated_at = NOW()
+        WHERE payment_id = #{paymentId}
+        AND payment_status IN ('PROCESSING', 'CANCEL_PENDING')
+        AND processing_started_at
+        &lt;= DATE_SUB(NOW(6), INTERVAL 2 MINUTE)
+        AND retry_count = #{expectedRetryCount}
+        AND retry_count &lt; #{maxRetries}
+        AND (
+        next_retry_at IS NULL
+        OR next_retry_at &lt;= NOW(6)
+        )
+
+    </update>
+
+
+    <update id="deferRecovery">
+
+        UPDATE payment
+        SET next_retry_at = DATE_ADD(
+        NOW(6),
+        INTERVAL 10 MINUTE
+        ),
+        updated_at = NOW()
+        WHERE payment_id = #{paymentId}
+        AND retry_count = #{expectedRetryCount}
+        AND payment_status IN ('PROCESSING', 'CANCEL_PENDING')
+
+    </update>
+
+
+</mapper>

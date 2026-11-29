@@ -48,7 +48,7 @@ public interface OrderMapper {
 
     List<OrderFormItemResponse> findOrderItemsForPayment(Long orderId);
 
-    void updateOrderStatus(
+    int updateOrderStatus(
             @Param("orderId") Long orderId,
             @Param("orderStatus") OrderStatus orderStatus
     );

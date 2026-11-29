@@ -4,21 +4,48 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 
 <mapper namespace="hello.bookshop.payment.mapper.PaymentMapper">
+
+    <sql id="paymentColumns">
+        p.payment_id,
+        p.order_id,
+        p.toss_order_id,
+        p.payment_key,
+        p.amount,
+        p.payment_method,
+        p.payment_status,
+        p.approved_at,
+        p.failed_reason,
+        p.approval_idempotency_key,
+        p.cancel_idempotency_key,
+        p.processing_started_at,
+        p.cancel_reason,
+        p.retry_count,
+        p.next_retry_at,
+        p.last_error_code,
+        p.last_error_message,
+        p.created_at,
+        p.updated_at
+    </sql>
+
     <insert id="save"
             parameterType="hello.bookshop.payment.domain.Payment"
             useGeneratedKeys="true"
             keyProperty="paymentId">
 
         INSERT INTO payment (
-            order_id,
-            toss_order_id,
-            amount,
-            payment_status
+        order_id,
+        toss_order_id,
+        amount,
+        payment_status,
+        approval_idempotency_key,
+        cancel_idempotency_key
         ) VALUES (
-            #{orderId},
-            #{tossOrderId},
-            #{amount},
-            #{paymentStatus}
+        #{orderId},
+        #{tossOrderId},
+        #{amount},
+        #{paymentStatus},
+        #{approvalIdempotencyKey},
+        #{cancelIdempotencyKey}
         )
 
     </insert>
@@ -27,36 +54,126 @@
             resultType="hello.bookshop.payment.domain.Payment">
 
         SELECT
-            payment_id,
-            order_id,
-            toss_order_id,
-            payment_key,
-            amount,
-            payment_method,
-            payment_status,
-            approved_at,
-            failed_reason
-        FROM payment
-        WHERE toss_order_id = #{tossOrderId}
+        <include refid="paymentColumns"/>
+        FROM payment p
+        WHERE p.toss_order_id = #{tossOrderId}
+
     </select>
 
+    <select id="findByTossOrderIdAndMemberId"
+            resultType="hello.bookshop.payment.domain.Payment">
+
+        SELECT
+        <include refid="paymentColumns"/>
+        FROM payment p
+        JOIN orders o
+        ON o.order_id = p.order_id
+        WHERE p.toss_order_id = #{tossOrderId}
+        AND o.member_id = #{memberId}
+
+    </select>
+
+    <select id="findByTossOrderIdAndMemberIdForUpdate"
+            resultType="hello.bookshop.payment.domain.Payment">
+
+        SELECT <include refid="paymentColumns" />
+        FROM payment p
+        JOIN orders o
+            ON o.order_id = p.order_id
+        WHERE p.toss_order_id = #{tossOrderId}
+        AND o.member_id = #{memberId}
+        FOR UPDATE
+
+    </select>
+
+    <update id="startProcessing">
+
+        UPDATE payment p
+        JOIN orders o
+        ON o.order_id = p.order_id
+        SET p.payment_key = #{paymentKey},
+        p.payment_status = 'PROCESSING',
+        p.approval_idempotency_key = COALESCE(
+        p.approval_idempotency_key,
+        #{approvalIdempotencyKey}
+        ),
+        p.cancel_idempotency_key = COALESCE(
+        p.cancel_idempotency_key,
+        #{cancelIdempotencyKey}
+        ),
+        p.processing_started_at = NOW(6),
+        p.retry_count = 0,
+        p.next_retry_at = NULL,
+        p.last_error_code = NULL,
+        p.last_error_message = NULL,
+        p.updated_at = NOW()
+        WHERE p.payment_id = #{paymentId}
+        AND o.member_id = #{memberId}
+        AND p.amount = #{amount}
+        AND p.payment_status = 'READY'
+        AND o.order_status = 'READY'
+        AND (
+        p.payment_key IS NULL
+        OR p.payment_key = #{paymentKey}
+        )
+
+    </update>
+
+    <update id="completePayment">
+        UPDATE payment p
+        JOIN orders o
+        ON o.order_id = p.order_id
+        SET p.payment_method = #{paymentMethod},
+        p.payment_status = 'PAID',
+        p.approved_at = NOW(),
+        p.failed_reason = NULL,
+        p.next_retry_at = NULL,
+        p.last_error_code = NULL,
+        p.last_error_message = NULL,
+        p.updated_at = NOW()
+        WHERE p.payment_id = #{paymentId}
+        AND p.payment_key = #{paymentKey}
+        AND p.payment_status = 'PROCESSING'
+        AND o.member_id = #{memberId}
+        AND o.order_status = 'READY'
+        AND o.total_price = p.amount
+    </update>
+
+    <delete id="deleteUnchangedCartItems">
+
+        DELETE ci
+        FROM cart_item ci
+        JOIN cart c
+        ON c.cart_id = ci.cart_id
+        JOIN order_item oi
+        ON oi.cart_item_id = ci.cart_item_id
+        WHERE c.member_id = #{memberId}
+        AND oi.order_id = #{orderId}
+        AND ci.product_id = oi.product_id
+        AND ci.quantity = oi.quantity
+
+    </delete>
+
     <update id="updatePaid">
+
         UPDATE payment
         SET payment_key = #{paymentKey},
-            payment_method = #{paymentMethod},
-            payment_status = 'PAID',
-            approved_at = NOW(),
-            updated_at = NOW()
+        payment_method = #{paymentMethod},
+        payment_status = 'PAID',
+        approved_at = NOW(),
+        updated_at = NOW()
         WHERE payment_id = #{paymentId}
+
     </update>
 
     <update id="updateFailed">
+
         UPDATE payment
         SET payment_status = 'FAILED',
-            failed_reason = #{failedReason},
-            updated_at = NOW()
+        failed_reason = #{failedReason},
+        updated_at = NOW()
         WHERE toss_order_id = #{tossOrderId}
-    </update>
 
+    </update>
 
 </mapper>
